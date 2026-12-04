@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading-Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://s3.tradingview.com/tv.js"></script>
+<style>
+:root{--bg:#0f1218;--card:#181d27;--line:#2a3140;--txt:#e6e9ef;--mut:#8b94a7;--g:#26a69a;--r:#ef5350;--a:#2962ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:16px}h1{font-size:20px;margin:0 12px 0 0}h2{font-size:15px;margin:0 0 10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+button,select,input{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit}
+button{cursor:pointer}button.p{background:var(--a);border-color:var(--a)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px;overflow:auto}
+#kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}.k span{color:var(--mut);font-size:12px}.k b{display:block;font-size:19px;margin-top:3px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{color:var(--mut);font-weight:500}td:first-child,th:first-child{text-align:left}
+.g{color:var(--g)}.r{color:var(--r)}.mut{color:var(--mut)}
+form{display:flex;flex-wrap:wrap;gap:8px}form label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}form input,form select{width:130px}
+#eq{height:280px}#tv{height:500px}
+
+:root{--bg:#090c13;--card:#121826;--line:#222b3d;--a:#4f7cff}
+body{background:radial-gradient(900px 420px at 15% -5%,#1b2a55 0,transparent 70%),radial-gradient(700px 380px at 95% 0,#102f38 0,transparent 70%),var(--bg);background-repeat:no-repeat;min-height:100vh;line-height:1.45}
+main{padding:24px 20px}
+h1{font-size:24px;letter-spacing:-.02em;margin-right:auto}h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--mut)}
+button,select,input{border-radius:9px;transition:border-color .15s,filter .15s}
+button:hover{border-color:var(--a);filter:brightness(1.15)}input:focus,select:focus,button:focus-visible{outline:2px solid var(--a);outline-offset:1px}
+button.p{background:linear-gradient(135deg,#4f7cff,#7b5cff);border:0}
+.card,.k{background:linear-gradient(180deg,#151c2c,#101623);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.card{padding:18px}
+#kpis{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.k{padding:14px 16px}.k b{font-size:23px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.k:nth-child(-n+4){border-top:3px solid var(--a)}
+td{font-variant-numeric:tabular-nums}tr:hover td{background:rgba(79,124,255,.07)}
+#live{color:var(--mut);font-size:12px;margin:-4px 0 12px}
+</style>
+</head>
+<body>
+<main>
+<div class="bar">
+  <h1>Trading-Dashboard</h1>
+  <select id="pf" aria-label="Portfolio"></select>
+  <button id="newPf">+ Portfolio</button>
+  <button id="capBtn">Startkapital</button>
+  <button id="delPf">Portfolio löschen</button>
+  <button id="imp">CSV importieren</button>
+  <button id="tpl">CSV-Vorlage</button>
+  <button id="bak">Backup speichern</button>
+  <button id="res">Backup laden</button>
+  <button id="demo">Demo-Daten</button>
+  <input type="file" id="csvFile" accept=".csv,.txt" hidden>
+  <input type="file" id="jsonFile" accept=".json" hidden>
+</div>
+<div id="live" aria-live="polite"></div>
+<div id="kpis"></div>
+<div class="card"><h2>Equity-Kurve (geschlossene Trades)</h2><div id="eq"></div></div>
+<div class="two">
+  <div class="card"><h2>Nach Symbol</h2><table id="bySym"></table></div>
+  <div class="card"><h2>Nach Monat</h2><table id="byMon"></table></div>
+  <div class="card"><h2>Long vs. Short</h2><table id="byDir"></table></div>
+  <div class="card"><h2>Nach Strategie</h2><table id="byStr"></table></div>
+</div>
+<div class="card"><h2>Trade erfassen</h2>
+<form id="form">
+  <label>Symbol (TradingView)<input name="symbol" required placeholder="NASDAQ:AAPL"></label>
+  <label>Richtung<select name="dir"><option value="1">Long</option><option value="-1">Short</option></select></label>
+  <label>Einstieg am<input name="open" type="date" required></label>
+  <label>Ausstieg am<input name="close" type="date"></label>
+  <label>Menge<input name="qty" type="number" step="any" min="0" required></label>
+  <label>Einstiegskurs<input name="entry" type="number" step="any" required></label>
+  <label>Ausstiegskurs<input name="exit" type="number" step="any"></label>
+  <label>Punktwert / Multiplikator<input name="mult" type="number" step="any" value="1"></label>
+  <label>Gebühren<input name="fees" type="number" step="any" value="0"></label>
+  <label>Strategie<input name="strategy"></label>
+  <label>&nbsp;<button class="p">Speichern</button></label>
+</form>
+<p class="mut">Ohne Ausstieg zählt der Trade als offen.</p></div>
+<div class="card"><h2>Trades</h2><table id="trades"></table></div>
+<div class="card"><h2>TradingView-Chart <span class="mut" id="tvSym"></span></h2><div id="tv"></div></div>
+<p class="mut">Daten werden nur in diesem Browser gespeichert. Regelmäßig „Backup speichern“ nutzen. Alle Beträge in deiner Kontowährung, ohne Währungsumrechnung.</p>
+</main>
+<script>
+"use strict";
+const KEY="tradingDashboard.v1";
+let db={active:0,portfolios:[{name:"Hauptdepot",capital:10000,trades:[]}]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.portfolios.length)db=s}catch(e){}
+const $=id=>document.getElementById(id);
+const pf=()=>db.portfolios[db.active];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert("Speichern fehlgeschlagen. Bitte Backup speichern.")}}
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=(n,d=2)=>n===Infinity?"∞":Number.isFinite(n)?n.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
+const cls=n=>n>0?"g":n<0?"r":"";
+
+/* ---------- Berechnung ---------- */
+const isClosed=t=>t.pnl!=null||(t.exit!=null&&!!t.close);
+const pnl=t=>t.pnl!=null?t.pnl:(t.exit-t.entry)*t.qty*(t.mult||1)*t.dir-(t.fees||0);
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function stats(trades,capital){
+  const c=trades.filter(isClosed).sort((a,b)=>a.close.localeCompare(b.close));
+  const p=c.map(pnl),w=p.filter(x=>x>0),l=p.filter(x=>x<0);
+  let eq=capital,peak=capital,dd=0,ddPct=0,ws=0,ls=0,maxW=0,maxL=0;
+  const curve=new Map();
+  c.forEach((t,i)=>{
+    eq+=p[i];peak=Math.max(peak,eq);
+    dd=Math.max(dd,peak-eq);if(peak>0)ddPct=Math.max(ddPct,(peak-eq)/peak*100);
+    ws=p[i]>0?ws+1:0;ls=p[i]<0?ls+1:0;maxW=Math.max(maxW,ws);maxL=Math.max(maxL,ls);
+    curve.set(t.close,eq);
+  });
+  const gw=sum(w),gl=-sum(l),net=sum(p);
+  const avgW=w.length?gw/w.length:NaN,avgL=l.length?gl/l.length:NaN;
+  return{n:c.length,open:trades.length-c.length,net,equity:capital+net,ret:capital>0?net/capital*100:NaN,
+    winrate:c.length?w.length/c.length*100:NaN,pf:gl?gw/gl:gw?Infinity:NaN,exp:c.length?net/c.length:NaN,
+    avgW,avgL,payoff:avgW/avgL,best:p.length?Math.max(...p):NaN,worst:p.length?Math.min(...p):NaN,
+    dd,ddPct,maxW,maxL,fees:sum(trades.map(t=>t.fees||0)),curve:[...curve].map(([time,value])=>({time,value}))};
+}
+
+const openPnl=(t,price)=>(price-t.entry)*t.qty*(t.mult||1)*t.dir-(t.fees||0);
+
+/* ---------- CSV ---------- */
+function parseCSV(text){
+  text=text.replace(/^﻿/,"");
+  const head=text.split(/\r?\n/)[0];
+  const sep=[";","\t",","].sort((a,b)=>head.split(b).length-head.split(a).length)[0];
+  const rows=[];let row=[],f="",q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch=='"'){if(text[i+1]=='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch=='"')q=true;
+    else if(ch==sep){row.push(f);f=""}
+    else if(ch=="\n"){row.push(f.replace(/\r$/,""));rows.push(row);row=[];f=""}
+    else f+=ch}
+  if(f||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>x.trim()));
+}
+function num(s){
+  s=String(s??"").replace(/[^\d.,\-−]/g,"").replace("−","-");if(!s)return null;
+  const c=s.lastIndexOf(","),d=s.lastIndexOf(".");
+  if(c>d)s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/,/g,"");
+  const n=Number(s);return Number.isFinite(n)?n:null;
+}
+function date(s){
+  s=String(s??"").trim();let y,m,d,x;
+  if(x=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))[,y,m,d]=x;
+  else if(x=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/))[,d,m,y]=x;
+  else return "";
+  const iso=`${y}-${m.padStart(2,"0")}-${d.padStart(2,"0")}`;
+  const t=new Date(iso+"T00:00:00Z");
+  return !isNaN(t)&&t.toISOString().startsWith(iso)?iso:"";
+}
+const ALIAS={symbol:["symbol","ticker","instrument"],dir:["richtung","direction","side","type"],open:["einstiegsdatum","open date","entry date"],
+  close:["ausstiegsdatum","close date","exit date","datum","date"],qty:["menge","qty","quantity","size"],entry:["einstiegskurs","entry price","entry"],
+  exit:["ausstiegskurs","exit price","exit"],mult:["multiplikator","multiplier"],fees:["gebühren","fees","commission"],pnl:["gewinn","pnl","p&l","profit"],strategy:["strategie","strategy","setup"]};
+function importCSV(text){
+  const [head,...rows]=parseCSV(text);
+  if(!head)throw Error("Die Datei ist leer.");
+  const h=head.map(x=>x.trim().toLowerCase()),ix={};
+  for(const k in ALIAS)ix[k]=ALIAS[k].map(a=>h.indexOf(a)).find(i=>i>=0)??-1;
+  if(ix.symbol<0)throw Error("Spalte 'Symbol' fehlt. Bitte die CSV-Vorlage verwenden.");
+  const out=[],bad=[];
+  rows.forEach((r,n)=>{
+    const g=k=>ix[k]<0?"":(r[ix[k]]??"").trim();
+    const t={symbol:g("symbol").toUpperCase(),dir:/short|sell|verkauf/i.test(g("dir"))?-1:1,
+      open:date(g("open")),close:date(g("close")),qty:num(g("qty")),entry:num(g("entry")),exit:num(g("exit")),
+      mult:num(g("mult"))??1,fees:Math.abs(num(g("fees"))??0),pnl:num(g("pnl")),strategy:g("strategy")};
+    const full=t.qty!=null&&t.entry!=null;
+    const ok=t.symbol&&(!g("close")||t.close)&&(t.pnl!=null?t.close:full&&(t.exit!=null)===!!t.close);
+    ok?out.push(t):bad.push(n+2);
+  });
+  return{out,bad};
+}
+
+/* ---------- Live-Kurse (nur Krypto über die öffentliche Binance-Schnittstelle) ---------- */
+const prices={};let liveInfo="";
+const pair=sym=>(sym.match(/^BINANCE:([A-Z0-9]{5,20})$/)||[])[1];
+const quote=t=>!isClosed(t)&&t.entry!=null&&t.qty!=null?prices[pair(t.symbol)]??null:null;
+async function refresh(){
+  const need=[...new Set(db.portfolios.flatMap(p=>p.trades).filter(t=>!isClosed(t)).map(t=>pair(t.symbol)).filter(Boolean))];
+  if(!need.length)return;
+  let failed=0;
+  await Promise.all(need.map(async s=>{
+    try{const r=await fetch("https://api.binance.com/api/v3/ticker/price?symbol="+s);if(!r.ok)throw 0;
+      const v=Number((await r.json()).price);if(!(v>0))throw 0;prices[s]=v}
+    catch(e){delete prices[s];failed++}
+  }));
+  liveInfo=failed?`Live-Kurse: ${failed} von ${need.length} nicht abrufbar.`:`Live-Kurse zuletzt aktualisiert: ${new Date().toLocaleTimeString("de-DE")}`;
+  render();
+}
+
+/* ---------- Anzeige ---------- */
+let chart,series,tvCurrent="";
+function showTV(sym){
+  tvCurrent=sym;$("tvSym").textContent=sym;
+  if(!window.TradingView){$("tv").textContent="TradingView konnte nicht geladen werden (Internetverbindung / Adblocker prüfen).";return}
+  new TradingView.widget({container_id:"tv",symbol:sym,interval:"D",theme:"dark",locale:"de_DE",autosize:true,allow_symbol_change:true,timezone:"Europe/Berlin"});
+}
+function group(id,key,label){
+  const m={};pf().trades.filter(isClosed).forEach(t=>(m[key(t)]??=[]).push(t));
+  $(id).innerHTML=`<tr><th>${label}</th><th>Trades</th><th>Winrate</th><th>Profitfaktor</th><th>P&L</th></tr>`+
+    Object.keys(m).sort().map(k=>{const s=stats(m[k],0);return `<tr><td>${esc(k)}</td><td>${s.n}</td><td>${fmt(s.winrate,1)} %</td><td>${fmt(s.pf)}</td><td class="${cls(s.net)}">${fmt(s.net)}</td></tr>`}).join("");
+}
+function render(){
+  $("pf").innerHTML=db.portfolios.map((p,i)=>`<option value="${i}" ${i==db.active?"selected":""}>${esc(p.name)}</option>`).join("");
+  const s=stats(pf().trades,pf().capital);
+  const K=[["Kontostand (realisiert)",fmt(s.equity)],["Netto-P&L",fmt(s.net),cls(s.net)],["Rendite",fmt(s.ret)+" %",cls(s.ret)],
+    ["Winrate",fmt(s.winrate,1)+" %"],["Profitfaktor",fmt(s.pf)],["Erwartungswert / Trade",fmt(s.exp),cls(s.exp)],
+    ["Ø Gewinn",fmt(s.avgW),"g"],["Ø Verlust",fmt(s.avgL),"r"],["Payoff-Ratio",fmt(s.payoff)],
+    ["Bester Trade",fmt(s.best),cls(s.best)],["Schlechtester Trade",fmt(s.worst),cls(s.worst)],
+    ["Max. Drawdown",fmt(s.dd)],["Max. Drawdown %",fmt(s.ddPct)+" %"],["Gewinnserie / Verlustserie",s.maxW+" / "+s.maxL],
+    ["Trades geschlossen / offen",s.n+" / "+s.open],["Gebühren",fmt(s.fees)]];
+  const live=pf().trades.filter(t=>quote(t)!=null),u=sum(live.map(t=>openPnl(t,quote(t))));
+  if(live.length)K.splice(2,0,[`Offener P&L (live, ${live.length})`,fmt(u),cls(u)]);
+  $("live").textContent=liveInfo;
+  $("kpis").innerHTML=K.map(([a,b,c])=>`<div class="k"><span>${a}</span><b class="${c||""}">${b}</b></div>`).join("");
+  if(window.LightweightCharts){
+    if(!chart){chart=LightweightCharts.createChart($("eq"),{autoSize:true,layout:{background:{color:"#181d27"},textColor:"#8b94a7"},grid:{vertLines:{color:"#2a3140"},horzLines:{color:"#2a3140"}}});
+      series=chart.addAreaSeries({lineColor:"#2962ff",topColor:"rgba(41,98,255,.4)",bottomColor:"rgba(41,98,255,0)"})}
+    series.setData(s.curve);chart.timeScale().fitContent();
+  }else $("eq").textContent="Chart-Bibliothek konnte nicht geladen werden (Internetverbindung prüfen).";
+  group("bySym",t=>t.symbol,"Symbol");group("byMon",t=>t.close.slice(0,7),"Monat");
+  group("byDir",t=>t.dir>0?"Long":"Short","Richtung");group("byStr",t=>t.strategy||"(ohne)","Strategie");
+  const list=pf().trades.map((t,i)=>[t,i]).sort((a,b)=>(b[0].close||"9").localeCompare(a[0].close||"9"));
+  $("trades").innerHTML="<tr><th>Symbol</th><th>Richtung</th><th>Einstieg</th><th>Ausstieg</th><th>Menge</th><th>Kurs rein</th><th>Kurs raus</th><th>P&L</th><th></th></tr>"+
+    list.map(([t,i])=>{const q=quote(t),v=isClosed(t)?pnl(t):q!=null?openPnl(t,q):NaN;return `<tr><td><button data-sym="${esc(t.symbol)}">${esc(t.symbol)}</button></td><td>${t.dir>0?"Long":"Short"}</td><td>${esc(t.open)||"–"}</td><td>${esc(t.close)||"offen"}</td><td>${fmt(t.qty)}</td><td>${fmt(t.entry)}</td><td>${q!=null?fmt(q)+' <span class="mut">live</span>':fmt(t.exit)}</td><td class="${cls(v)}">${fmt(v)}</td><td>${isClosed(t)?"":`<button data-close="${i}">Schließen</button> `}<button data-del="${i}" aria-label="Löschen">✕</button></td></tr>`}).join("");
+}
+
+/* ---------- Bedienung ---------- */
+$("pf").onchange=e=>{db.active=+e.target.value;save();render()};
+$("newPf").onclick=()=>{const n=prompt("Name des Portfolios:");if(!n)return;const c=num(prompt("Startkapital:","10000"))??0;db.portfolios.push({name:n,capital:c,trades:[]});db.active=db.portfolios.length-1;save();render()};
+$("capBtn").onclick=()=>{const c=num(prompt("Startkapital:",pf().capital));if(c!=null){pf().capital=c;save();render()}};
+$("delPf").onclick=()=>{if(!confirm(`Portfolio „${pf().name}“ wirklich löschen?`))return;db.portfolios.splice(db.active,1);if(!db.portfolios.length)db.portfolios.push({name:"Hauptdepot",capital:10000,trades:[]});db.active=0;save();render()};
+$("form").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+  if(!!f.close!==(f.exit!==""))return alert("Bitte Ausstiegsdatum UND Ausstiegskurs angeben (oder beides leer lassen).");
+  if(f.close&&f.close<f.open)return alert("Ausstieg liegt vor dem Einstieg.");
+  pf().trades.push({symbol:f.symbol.trim().toUpperCase(),dir:+f.dir,open:f.open,close:f.close,qty:+f.qty,entry:+f.entry,exit:f.exit===""?null:+f.exit,mult:+f.mult||1,fees:+f.fees||0,pnl:null,strategy:f.strategy.trim()});
+  e.target.reset();save();render();refresh()};
+$("trades").onclick=e=>{const d=e.target.dataset;
+  if(d.sym){showTV(d.sym);$("tv").scrollIntoView({behavior:"smooth"})}
+  if(d.del&&confirm("Trade löschen?")){pf().trades.splice(+d.del,1);save();render()}
+  if(d.close){const x=num(prompt("Ausstiegskurs:"));if(x==null)return;const day=date(prompt("Ausstiegsdatum (JJJJ-MM-TT):",new Date().toLocaleDateString("sv-SE")));if(!day)return alert("Ungültiges Datum.");Object.assign(pf().trades[+d.close],{exit:x,close:day});save();render()}};
+function download(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
+$("tpl").onclick=()=>download("vorlage.csv","Symbol;Richtung;Einstiegsdatum;Ausstiegsdatum;Menge;Einstiegskurs;Ausstiegskurs;Multiplikator;Gebühren;Gewinn;Strategie\nNASDAQ:AAPL;Long;02.11.2026;05.11.2026;10;200,00;208,50;1;2,00;;Breakout\n");
+$("imp").onclick=()=>$("csvFile").click();$("res").onclick=()=>$("jsonFile").click();
+$("csvFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;
+  try{const{out,bad}=importCSV(await file.text());
+    if(confirm(`${out.length} Trades in „${pf().name}“ importieren?`+(bad.length?`\nÜbersprungene Zeilen (unvollständig): ${bad.slice(0,20).join(", ")}`:""))){pf().trades.push(...out);save();render()}
+  }catch(err){alert(err.message)}e.target.value=""};
+$("bak").onclick=()=>download("trading-backup.json",JSON.stringify(db,null,1));
+$("jsonFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;
+  try{const d=JSON.parse(await file.text());
+    if(!d.portfolios?.length||!d.portfolios.every(p=>Array.isArray(p.trades)))throw 0;
+    if(confirm("Aktuelle Daten durch das Backup ersetzen?")){db=d;db.active=0;save();render()}
+  }catch(err){alert("Keine gültige Backup-Datei.")}e.target.value=""};
+$("demo").onclick=()=>{
+  const S=[["NASDAQ:AAPL",200],["BINANCE:BTCUSDT",90000],["XETR:SAP",220],["NASDAQ:NVDA",180]];
+  const trades=Array.from({length:60},(_,i)=>{const[symbol,price]=S[i%4],dir=i%3?1:-1,d=new Date(Date.UTC(2026,0,5+i*5)).toISOString().slice(0,10);
+    return{symbol,dir,open:d,close:d,qty:1000/price,entry:price,exit:price*(1+dir*(Math.random()-.45)*.12),mult:1,fees:1,pnl:null,strategy:i%2?"Breakout":"Pullback"}});
+  db.portfolios.push({name:"DEMO (erfundene Daten)",capital:10000,trades});db.active=db.portfolios.length-1;save();render()};
+render();showTV("NASDAQ:AAPL");refresh();setInterval(refresh,30000);
+addEventListener("storage",e=>{if(e.key!==KEY||!e.newValue)return;const active=db.active;db=JSON.parse(e.newValue);db.active=Math.min(active,db.portfolios.length-1);render()});
+</script>
+</body>
+</html>
